@@ -7,3 +7,9 @@ url = "https://example.com"
 [[check]]
 name = "local web"
 url = "http://127.0.0.1:8080/health"
+
+# plain tcp port, for things without http (db, ssh, smtp...)
+[[check]]
+name = "postgres"
+host = "127.0.0.1"
+port = 5432
