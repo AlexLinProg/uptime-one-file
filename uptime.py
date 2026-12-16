@@ -5,6 +5,7 @@ import sys
 import time
 import tomllib
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 
 def load_config(path):
@@ -73,8 +74,11 @@ def main():
     cfg = load_config(path)
     db = open_db(cfg.get("db", "uptime.db"))
     now = int(time.time())
-    for check in cfg.get("check", []):
-        ok, ms, code, error = run_check(check)
+    checks = cfg.get("check", [])
+    # one slow site should not hold the others, so run them at the same time
+    with ThreadPoolExecutor(max_workers=min(16, len(checks) or 1)) as pool:
+        results = list(pool.map(run_check, checks))
+    for check, (ok, ms, code, error) in zip(checks, results):
         save_result(db, now, check["name"], ok, ms, code, error)
         print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
     db.commit()
