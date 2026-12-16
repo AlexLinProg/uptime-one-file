@@ -1,5 +1,7 @@
 # copy this file to config.toml and change it
 
+db = "uptime.db"
+
 [[check]]
 name = "example"
 url = "https://example.com"

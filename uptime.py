@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import socket
+import sqlite3
 import sys
 import time
 import tomllib
@@ -44,12 +45,40 @@ def run_check(check):
     return check_tcp(check["host"], check["port"])
 
 
+def open_db(path):
+    db = sqlite3.connect(path)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS results (
+            id INTEGER PRIMARY KEY,
+            ts INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            ok INTEGER NOT NULL,
+            ms REAL,
+            code INTEGER,
+            error TEXT
+        )""")
+    db.execute("CREATE INDEX IF NOT EXISTS results_name_ts ON results (name, ts)")
+    return db
+
+
+def save_result(db, ts, name, ok, ms, code, error):
+    db.execute(
+        "INSERT INTO results (ts, name, ok, ms, code, error) VALUES (?, ?, ?, ?, ?, ?)",
+        (ts, name, int(ok), ms, code, error),
+    )
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else "config.toml"
     cfg = load_config(path)
+    db = open_db(cfg.get("db", "uptime.db"))
+    now = int(time.time())
     for check in cfg.get("check", []):
         ok, ms, code, error = run_check(check)
+        save_result(db, now, check["name"], ok, ms, code, error)
         print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
+    db.commit()
+    db.close()
 
 
 if __name__ == "__main__":
