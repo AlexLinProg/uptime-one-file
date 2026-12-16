@@ -8,6 +8,8 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+USER_AGENT = "uptime-one-file/0.1"
+
 
 def load_config(path):
     with open(path, "rb") as f:
@@ -25,8 +27,10 @@ def code_is_ok(code, expect):
 def check_http(url, timeout=10, expect=None, keyword=None):
     start = time.monotonic()
     body = ""
+    # some sites block the default python user agent
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             code = resp.status
             if keyword:
                 body = resp.read(1_000_000).decode("utf-8", errors="replace")
