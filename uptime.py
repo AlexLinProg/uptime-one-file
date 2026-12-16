@@ -14,24 +14,35 @@ def load_config(path):
         return tomllib.load(f)
 
 
-def check_http(url, timeout=10):
+def code_is_ok(code, expect):
+    if expect is None:
+        return 200 <= code < 400
+    if isinstance(expect, int):
+        return code == expect
+    return code in expect
+
+
+def check_http(url, timeout=10, expect=None, keyword=None):
     start = time.monotonic()
+    body = ""
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:
             code = resp.status
-        ok = 200 <= code < 400
-        error = None
+            if keyword:
+                body = resp.read(1_000_000).decode("utf-8", errors="replace")
     except urllib.error.HTTPError as e:
         # server answered, but with 4xx/5xx - keep the code, it is useful
         code = e.code
-        ok = False
-        error = f"HTTP {e.code} {e.reason}"
     except Exception as e:
-        code = None
-        ok = False
-        error = str(e)
+        ms = (time.monotonic() - start) * 1000
+        return False, ms, None, str(e)
     ms = (time.monotonic() - start) * 1000
-    return ok, ms, code, error
+
+    if not code_is_ok(code, expect):
+        return False, ms, code, f"unexpected status {code}"
+    if keyword and keyword not in body:
+        return False, ms, code, f"no '{keyword}' on the page"
+    return True, ms, code, None
 
 
 def check_tcp(host, port, timeout=10):
@@ -48,7 +59,7 @@ def check_tcp(host, port, timeout=10):
 
 def run_check(check):
     if "url" in check:
-        return check_http(check["url"])
+        return check_http(check["url"], expect=check.get("expect"), keyword=check.get("keyword"))
     return check_tcp(check["host"], check["port"])
 
 

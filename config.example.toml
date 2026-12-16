@@ -9,6 +9,14 @@ url = "https://example.com"
 [[check]]
 name = "local web"
 url = "http://127.0.0.1:8080/health"
+# page must contain this text, otherwise it counts as down
+keyword = "ok"
+
+[[check]]
+name = "admin"
+url = "https://example.com/admin"
+# by default any 2xx/3xx is fine, here we want exactly 401
+expect = 401
 
 # plain tcp port, for things without http (db, ssh, smtp...)
 [[check]]
