@@ -57,10 +57,11 @@ def check_tcp(host, port, timeout=10):
     return ok, ms, None, error
 
 
-def run_check(check):
+def run_check(check, timeout=10):
+    timeout = check.get("timeout", timeout)
     if "url" in check:
-        return check_http(check["url"], expect=check.get("expect"), keyword=check.get("keyword"))
-    return check_tcp(check["host"], check["port"])
+        return check_http(check["url"], timeout, check.get("expect"), check.get("keyword"))
+    return check_tcp(check["host"], check["port"], timeout)
 
 
 def open_db(path):
@@ -92,9 +93,10 @@ def main():
     db = open_db(cfg.get("db", "uptime.db"))
     now = int(time.time())
     checks = cfg.get("check", [])
+    timeout = cfg.get("timeout", 10)
     # one slow site should not hold the others, so run them at the same time
     with ThreadPoolExecutor(max_workers=min(16, len(checks) or 1)) as pool:
-        results = list(pool.map(run_check, checks))
+        results = list(pool.map(lambda c: run_check(c, timeout), checks))
     for check, (ok, ms, code, error) in zip(checks, results):
         save_result(db, now, check["name"], ok, ms, code, error)
         print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
