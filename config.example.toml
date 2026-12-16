@@ -1,0 +1,9 @@
+# copy this file to config.toml and change it
+
+[[check]]
+name = "example"
+url = "https://example.com"
+
+[[check]]
+name = "local web"
+url = "http://127.0.0.1:8080/health"
