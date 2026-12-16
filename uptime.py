@@ -4,6 +4,7 @@ import sqlite3
 import sys
 import time
 import tomllib
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -20,6 +21,11 @@ def check_http(url, timeout=10):
             code = resp.status
         ok = 200 <= code < 400
         error = None
+    except urllib.error.HTTPError as e:
+        # server answered, but with 4xx/5xx - keep the code, it is useful
+        code = e.code
+        ok = False
+        error = f"HTTP {e.code} {e.reason}"
     except Exception as e:
         code = None
         ok = False
