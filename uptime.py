@@ -16,6 +16,20 @@ def load_config(path):
         return tomllib.load(f)
 
 
+def short_error(e):
+    # "<urlopen error [Errno 111] Connection refused>" -> "connection refused"
+    if isinstance(e, urllib.error.URLError) and not isinstance(e.reason, str):
+        e = e.reason
+    if isinstance(e, (TimeoutError, socket.timeout)):
+        return "timeout"
+    if isinstance(e, socket.gaierror):
+        return "dns error"
+    if isinstance(e, OSError) and e.strerror:
+        return e.strerror.lower()
+    text = str(getattr(e, "reason", e)) or e.__class__.__name__
+    return text[:200]
+
+
 def code_is_ok(code, expect):
     if expect is None:
         return 200 <= code < 400
@@ -39,7 +53,7 @@ def check_http(url, timeout=10, expect=None, keyword=None):
         code = e.code
     except Exception as e:
         ms = (time.monotonic() - start) * 1000
-        return False, ms, None, str(e)
+        return False, ms, None, short_error(e)
     ms = (time.monotonic() - start) * 1000
 
     if not code_is_ok(code, expect):
@@ -56,7 +70,7 @@ def check_tcp(host, port, timeout=10):
             pass
         ok, error = True, None
     except OSError as e:
-        ok, error = False, str(e)
+        ok, error = False, short_error(e)
     ms = (time.monotonic() - start) * 1000
     return ok, ms, None, error
 
