@@ -1,6 +1,8 @@
 # copy this file to config.toml and change it
 
 db = "uptime.db"
+report = "status.html"
+title = "My servers"
 # seconds, can be changed for one check too
 timeout = 10
 

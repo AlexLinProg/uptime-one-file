@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import html
 import socket
 import sqlite3
 import sys
@@ -105,6 +106,74 @@ def save_result(db, ts, name, ok, ms, code, error):
     )
 
 
+def target_of(check):
+    if "url" in check:
+        return check["url"]
+    return f"{check['host']}:{check['port']}"
+
+
+def load_history(db, since):
+    history = {}
+    rows = db.execute(
+        "SELECT name, ts, ok, ms, code, error FROM results WHERE ts >= ? ORDER BY ts",
+        (since,),
+    )
+    for name, ts, ok, ms, code, error in rows:
+        history.setdefault(name, []).append((ts, bool(ok), ms, code, error))
+    return history
+
+
+def fmt_time(ts):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
+
+
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem; }}
+table {{ border-collapse: collapse; width: 100%; }}
+th, td {{ text-align: left; padding: .5rem; border-bottom: 1px solid #ddd; }}
+.up {{ color: #0a7a0a; }}
+.down {{ color: #c62828; font-weight: bold; }}
+</style>
+</head>
+<body>
+<h1>{title}</h1>
+<p>Updated {updated}</p>
+<table>
+<tr><th>Name</th><th>Target</th><th>Status</th><th>Response</th><th>Last check</th></tr>
+{rows}
+</table>
+</body>
+</html>
+"""
+
+
+def render_report(checks, history, now, title="Uptime"):
+    rows = []
+    for check in checks:
+        name = check["name"]
+        items = history.get(name, [])
+        if items:
+            ts, ok, ms, code, error = items[-1]
+            status = '<span class="up">UP</span>' if ok else '<span class="down">DOWN</span>'
+            if error:
+                status += " " + html.escape(error)
+            resp = f"{ms:.0f} ms"
+            last = fmt_time(ts)
+        else:
+            status, resp, last = "no data", "", ""
+        rows.append(
+            f"<tr><td>{html.escape(name)}</td><td>{html.escape(target_of(check))}</td>"
+            f"<td>{status}</td><td>{resp}</td><td>{last}</td></tr>"
+        )
+    return PAGE.format(title=html.escape(title), updated=fmt_time(now), rows="\n".join(rows))
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else "config.toml"
     cfg = load_config(path)
@@ -119,6 +188,11 @@ def main():
         save_result(db, now, check["name"], ok, ms, code, error)
         print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
     db.commit()
+
+    history = load_history(db, now - 24 * 3600)
+    page = render_report(checks, history, now, cfg.get("title", "Uptime"))
+    with open(cfg.get("report", "status.html"), "w", encoding="utf-8") as f:
+        f.write(page)
     db.close()
 
 
