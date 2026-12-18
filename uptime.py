@@ -123,6 +123,22 @@ def load_history(db, since):
     return history
 
 
+def uptime_percent(items):
+    if not items:
+        return None
+    good = sum(1 for item in items if item[1])
+    return good * 100 / len(items)
+
+
+def fmt_percent(p):
+    if p is None:
+        return ""
+    if p == 100:
+        return "100%"
+    # 99.999 should not turn into 100.00
+    return f"{int(p * 100) / 100:.2f}%"
+
+
 def fmt_time(ts):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
 
@@ -145,7 +161,7 @@ th, td {{ text-align: left; padding: .5rem; border-bottom: 1px solid #ddd; }}
 <h1>{title}</h1>
 <p>Updated {updated}</p>
 <table>
-<tr><th>Name</th><th>Target</th><th>Status</th><th>Response</th><th>Last check</th></tr>
+<tr><th>Name</th><th>Target</th><th>Status</th><th>Response</th><th>Uptime 24h</th><th>Last check</th></tr>
 {rows}
 </table>
 </body>
@@ -169,7 +185,8 @@ def render_report(checks, history, now, title="Uptime"):
             status, resp, last = "no data", "", ""
         rows.append(
             f"<tr><td>{html.escape(name)}</td><td>{html.escape(target_of(check))}</td>"
-            f"<td>{status}</td><td>{resp}</td><td>{last}</td></tr>"
+            f"<td>{status}</td><td>{resp}</td><td>{fmt_percent(uptime_percent(items))}</td>"
+            f"<td>{last}</td></tr>"
         )
     return PAGE.format(title=html.escape(title), updated=fmt_time(now), rows="\n".join(rows))
 
