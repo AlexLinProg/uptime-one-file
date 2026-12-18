@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
+import argparse
 import html
 import socket
 import sqlite3
-import sys
 import time
 import tomllib
 import urllib.error
@@ -191,13 +191,7 @@ def render_report(checks, history, now, title="Uptime"):
     return PAGE.format(title=html.escape(title), updated=fmt_time(now), rows="\n".join(rows))
 
 
-def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else "config.toml"
-    cfg = load_config(path)
-    db = open_db(cfg.get("db", "uptime.db"))
-    now = int(time.time())
-    checks = cfg.get("check", [])
-    timeout = cfg.get("timeout", 10)
+def run_all(db, checks, now, timeout):
     # one slow site should not hold the others, so run them at the same time
     with ThreadPoolExecutor(max_workers=min(16, len(checks) or 1)) as pool:
         results = list(pool.map(lambda c: run_check(c, timeout), checks))
@@ -205,6 +199,20 @@ def main():
         save_result(db, now, check["name"], ok, ms, code, error)
         print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
     db.commit()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Check sites and ports, write a static status page.")
+    parser.add_argument("-c", "--config", default="config.toml")
+    parser.add_argument("--no-check", action="store_true", help="only rebuild the page from history")
+    args = parser.parse_args()
+
+    cfg = load_config(args.config)
+    db = open_db(cfg.get("db", "uptime.db"))
+    now = int(time.time())
+    checks = cfg.get("check", [])
+    if not args.no_check:
+        run_all(db, checks, now, cfg.get("timeout", 10))
 
     history = load_history(db, now - 24 * 3600)
     page = render_report(checks, history, now, cfg.get("title", "Uptime"))
