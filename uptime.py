@@ -143,6 +143,49 @@ def fmt_time(ts):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts))
 
 
+def fmt_hm(ts):
+    return time.strftime("%H:%M", time.localtime(ts))
+
+
+DAY = 24 * 3600
+WIDTH = 960
+
+
+def status_bar(items, now, slots=96):
+    # 96 slots = one bar for every 15 minutes of the last day
+    start = now - DAY
+    size = DAY / slots
+    counts = [[0, 0] for _ in range(slots)]
+    for ts, ok, *_ in items:
+        i = min(int((ts - start) // size), slots - 1)
+        if i >= 0:
+            counts[i][1] += 1
+            counts[i][0] += ok
+
+    step = WIDTH / slots
+    bars = []
+    for i, (good, total) in enumerate(counts):
+        if total == 0:
+            cls, text = "nodata", "no data"
+        elif good == total:
+            cls, text = "ok", f"all {total} checks ok"
+        elif good == 0:
+            cls, text = "bad", f"down, {total} checks failed"
+        else:
+            cls, text = "part", f"{total - good} of {total} checks failed"
+        t0 = start + i * size
+        tip = f"{fmt_hm(t0)}-{fmt_hm(t0 + size)}: {text}"
+        bars.append(
+            f'<rect class="{cls}" x="{i * step:.1f}" y="0" width="{step - 2:.1f}" height="28" rx="2">'
+            f"<title>{tip}</title></rect>"
+        )
+    return (
+        f'<svg class="bar" viewBox="0 0 {WIDTH} 28" role="img" aria-label="status for the last 24 hours">'
+        + "".join(bars)
+        + "</svg>"
+    )
+
+
 PAGE = """<!doctype html>
 <html lang="en">
 <head>
@@ -150,11 +193,26 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>
-body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem; }}
+:root {{
+  --page: #f9f9f7; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781; --line: #e1e0d9;
+  --good: #0ca30c; --good-text: #006300; --warn: #fab219; --bad: #d03b3b;
+}}
+body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem;
+  background: var(--page); color: var(--ink); }}
 table {{ border-collapse: collapse; width: 100%; }}
-th, td {{ text-align: left; padding: .5rem; border-bottom: 1px solid #ddd; }}
-.up {{ color: #0a7a0a; }}
-.down {{ color: #c62828; font-weight: bold; }}
+th, td {{ text-align: left; padding: .5rem; border-bottom: 1px solid var(--line); }}
+th {{ color: var(--ink2); font-weight: 600; }}
+.up {{ color: var(--good-text); }}
+.down {{ color: var(--bad); font-weight: bold; }}
+h2 {{ font-size: 1.1rem; margin: 2rem 0 .5rem; }}
+h2 small {{ color: var(--ink2); font-weight: normal; }}
+svg {{ display: block; width: 100%; height: auto; }}
+.bar .ok {{ fill: var(--good); }}
+.bar .part {{ fill: var(--warn); }}
+.bar .bad {{ fill: var(--bad); }}
+.bar .nodata {{ fill: var(--line); }}
+.legend {{ color: var(--ink2); font-size: .85rem; margin: .4rem 0 0; }}
+.legend i {{ display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin: 0 .3rem 0 .8rem; }}
 </style>
 </head>
 <body>
@@ -164,16 +222,30 @@ th, td {{ text-align: left; padding: .5rem; border-bottom: 1px solid #ddd; }}
 <tr><th>Name</th><th>Target</th><th>Status</th><th>Response</th><th>Uptime 24h</th><th>Last check</th></tr>
 {rows}
 </table>
+{sections}
 </body>
 </html>
 """
 
+LEGEND = (
+    '<p class="legend">last 24 hours, one bar = 15 min'
+    '<i style="background:var(--good)"></i>up'
+    '<i style="background:var(--warn)"></i>some checks failed'
+    '<i style="background:var(--bad)"></i>down'
+    '<i style="background:var(--line)"></i>no data</p>'
+)
+
 
 def render_report(checks, history, now, title="Uptime"):
     rows = []
+    sections = []
     for check in checks:
         name = check["name"]
         items = history.get(name, [])
+        sections.append(
+            f"<h2>{html.escape(name)} <small>{fmt_percent(uptime_percent(items))}</small></h2>"
+            + status_bar(items, now)
+        )
         if items:
             ts, ok, ms, code, error = items[-1]
             status = '<span class="up">UP</span>' if ok else '<span class="down">DOWN</span>'
@@ -188,7 +260,12 @@ def render_report(checks, history, now, title="Uptime"):
             f"<td>{status}</td><td>{resp}</td><td>{fmt_percent(uptime_percent(items))}</td>"
             f"<td>{last}</td></tr>"
         )
-    return PAGE.format(title=html.escape(title), updated=fmt_time(now), rows="\n".join(rows))
+    return PAGE.format(
+        title=html.escape(title),
+        updated=fmt_time(now),
+        rows="\n".join(rows),
+        sections=LEGEND + "\n" + "\n".join(sections),
+    )
 
 
 def run_all(db, checks, now, timeout):
