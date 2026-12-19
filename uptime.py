@@ -270,6 +270,15 @@ def response_chart(items, now, points=288):
     if path:
         out.append(f'<path class="line" d="{" ".join(path)}"/>')
 
+    # invisible strips over the chart, browser shows <title> on hover, no js needed
+    step = pw / points
+    for i, v in enumerate(avg):
+        if v is None:
+            continue
+        tip = f"{fmt_hm(start + i * size)}: {v:.0f} ms"
+        out.append(f'<rect class="hit" x="{left + i * step:.1f}" y="{top}" width="{step:.2f}" '
+                   f'height="{ph}"><title>{tip}</title></rect>')
+
     return (
         f'<svg class="chart" viewBox="0 0 {WIDTH} {h}" role="img" '
         f'aria-label="response time for the last 24 hours">' + "".join(out) + "</svg>"
@@ -308,6 +317,8 @@ svg {{ display: block; width: 100%; height: auto; }}
 .chart .tick {{ fill: var(--muted); font-size: 12px; }}
 .chart .line {{ fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }}
 .chart .fail {{ fill: var(--bad); fill-opacity: .15; }}
+.chart .hit {{ fill: transparent; }}
+.chart .hit:hover {{ fill: var(--ink); fill-opacity: .06; }}
 .legend {{ color: var(--ink2); font-size: .85rem; margin: .4rem 0 0; }}
 .legend i {{ display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin: 0 .3rem 0 .8rem; }}
 </style>
