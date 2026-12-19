@@ -186,6 +186,75 @@ def status_bar(items, now, slots=96):
     )
 
 
+def nice_max(value):
+    # round up to 1, 2 or 5 times 10^n, so the axis labels look normal
+    n = 1
+    while True:
+        for k in (1, 2, 5):
+            if value <= k * n:
+                return k * n
+        n *= 10
+
+
+def fmt_ms(ms):
+    return f"{ms / 1000:g} s" if ms >= 1000 else f"{ms:g} ms"
+
+
+def response_chart(items, now, points=288):
+    # average response time for every 5 minutes, failed checks are not counted
+    start = now - DAY
+    size = DAY / points
+    sums = [[0.0, 0] for _ in range(points)]
+    for ts, ok, ms, *_ in items:
+        i = min(int((ts - start) // size), points - 1)
+        if i >= 0 and ok and ms is not None:
+            sums[i][0] += ms
+            sums[i][1] += 1
+    avg = [s / n if n else None for s, n in sums]
+    known = [v for v in avg if v is not None]
+
+    h, left, top, bottom = 150, 56, 8, 22
+    ph = h - top - bottom
+    pw = WIDTH - left
+    top_ms = nice_max(max(known) if known else 1)
+
+    def x(i):
+        return left + (i + 0.5) * pw / points
+
+    def y(v):
+        return top + ph - v / top_ms * ph
+
+    out = []
+    for frac in (0, 0.5, 1):
+        gy = top + ph - frac * ph
+        cls = "axis" if frac == 0 else "grid"
+        out.append(f'<line class="{cls}" x1="{left}" x2="{WIDTH}" y1="{gy:.1f}" y2="{gy:.1f}"/>')
+        out.append(f'<text class="tick" x="{left - 8}" y="{gy + 4:.1f}" text-anchor="end">'
+                   f"{fmt_ms(top_ms * frac)}</text>")
+    for hours in (24, 18, 12, 6, 0):
+        tx = left + (DAY - hours * 3600) / DAY * pw
+        anchor = "start" if hours == 24 else "end" if hours == 0 else "middle"
+        out.append(f'<text class="tick" x="{tx:.1f}" y="{h - 4}" text-anchor="{anchor}">'
+                   f"{fmt_hm(now - hours * 3600)}</text>")
+
+    # gaps in data break the line instead of drawing a straight jump over them
+    path = []
+    pen_down = False
+    for i, v in enumerate(avg):
+        if v is None:
+            pen_down = False
+            continue
+        path.append(f"{'L' if pen_down else 'M'}{x(i):.1f},{y(v):.1f}")
+        pen_down = True
+    if path:
+        out.append(f'<path class="line" d="{" ".join(path)}"/>')
+
+    return (
+        f'<svg class="chart" viewBox="0 0 {WIDTH} {h}" role="img" '
+        f'aria-label="response time for the last 24 hours">' + "".join(out) + "</svg>"
+    )
+
+
 PAGE = """<!doctype html>
 <html lang="en">
 <head>
@@ -195,6 +264,7 @@ PAGE = """<!doctype html>
 <style>
 :root {{
   --page: #f9f9f7; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781; --line: #e1e0d9;
+  --axis: #c3c2b7; --series: #2a78d6;
   --good: #0ca30c; --good-text: #006300; --warn: #fab219; --bad: #d03b3b;
 }}
 body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem;
@@ -211,6 +281,11 @@ svg {{ display: block; width: 100%; height: auto; }}
 .bar .part {{ fill: var(--warn); }}
 .bar .bad {{ fill: var(--bad); }}
 .bar .nodata {{ fill: var(--line); }}
+.chart {{ margin-top: .6rem; }}
+.chart .grid {{ stroke: var(--line); stroke-width: 1; }}
+.chart .axis {{ stroke: var(--axis); stroke-width: 1; }}
+.chart .tick {{ fill: var(--muted); font-size: 12px; }}
+.chart .line {{ fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }}
 .legend {{ color: var(--ink2); font-size: .85rem; margin: .4rem 0 0; }}
 .legend i {{ display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin: 0 .3rem 0 .8rem; }}
 </style>
@@ -245,6 +320,7 @@ def render_report(checks, history, now, title="Uptime"):
         sections.append(
             f"<h2>{html.escape(name)} <small>{fmt_percent(uptime_percent(items))}</small></h2>"
             + status_bar(items, now)
+            + response_chart(items, now)
         )
         if items:
             ts, ok, ms, code, error = items[-1]
