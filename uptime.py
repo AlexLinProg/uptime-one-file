@@ -205,9 +205,14 @@ def response_chart(items, now, points=288):
     start = now - DAY
     size = DAY / points
     sums = [[0.0, 0] for _ in range(points)]
+    failed = [False] * points
     for ts, ok, ms, *_ in items:
         i = min(int((ts - start) // size), points - 1)
-        if i >= 0 and ok and ms is not None:
+        if i < 0:
+            continue
+        if not ok:
+            failed[i] = True
+        elif ms is not None:
             sums[i][0] += ms
             sums[i][1] += 1
     avg = [s / n if n else None for s, n in sums]
@@ -225,6 +230,22 @@ def response_chart(items, now, points=288):
         return top + ph - v / top_ms * ph
 
     out = []
+    # red zones behind the line where some checks failed
+    i = 0
+    while i < points:
+        if not failed[i]:
+            i += 1
+            continue
+        j = i
+        while j < points and failed[j]:
+            j += 1
+        x0 = left + i * pw / points
+        x1 = left + j * pw / points
+        tip = f"failures {fmt_hm(start + i * size)}-{fmt_hm(start + j * size)}"
+        out.append(f'<rect class="fail" x="{x0:.1f}" y="{top}" width="{x1 - x0:.1f}" height="{ph}">'
+                   f"<title>{tip}</title></rect>")
+        i = j
+
     for frac in (0, 0.5, 1):
         gy = top + ph - frac * ph
         cls = "axis" if frac == 0 else "grid"
@@ -286,6 +307,7 @@ svg {{ display: block; width: 100%; height: auto; }}
 .chart .axis {{ stroke: var(--axis); stroke-width: 1; }}
 .chart .tick {{ fill: var(--muted); font-size: 12px; }}
 .chart .line {{ fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }}
+.chart .fail {{ fill: var(--bad); fill-opacity: .15; }}
 .legend {{ color: var(--ink2); font-size: .85rem; margin: .4rem 0 0; }}
 .legend i {{ display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin: 0 .3rem 0 .8rem; }}
 </style>
