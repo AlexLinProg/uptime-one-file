@@ -219,6 +219,9 @@ def response_chart(items, now, points=288):
             sums[i][1] += 1
     avg = [s / n if n else None for s, n in sums]
     known = [v for v in avg if v is not None]
+    if not known and not any(failed):
+        return (f'<svg class="chart" viewBox="0 0 {WIDTH} 30" role="img" aria-label="no data">'
+                f'<text class="tick" x="{LEFT}" y="20">no checks in the last 24 hours</text></svg>')
 
     h, left, top, bottom = 150, LEFT, 8, 22
     ph = h - top - bottom
