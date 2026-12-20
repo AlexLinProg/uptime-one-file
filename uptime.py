@@ -149,6 +149,8 @@ def fmt_hm(ts):
 
 DAY = 24 * 3600
 WIDTH = 960
+# space on the left for axis labels, bars use it too so both line up
+LEFT = 56
 
 
 def status_bar(items, now, slots=96):
@@ -162,7 +164,7 @@ def status_bar(items, now, slots=96):
             counts[i][1] += 1
             counts[i][0] += ok
 
-    step = WIDTH / slots
+    step = (WIDTH - LEFT) / slots
     bars = []
     for i, (good, total) in enumerate(counts):
         if total == 0:
@@ -176,7 +178,7 @@ def status_bar(items, now, slots=96):
         t0 = start + i * size
         tip = f"{fmt_hm(t0)}-{fmt_hm(t0 + size)}: {text}"
         bars.append(
-            f'<rect class="{cls}" x="{i * step:.1f}" y="0" width="{step - 2:.1f}" height="28" rx="2">'
+            f'<rect class="{cls}" x="{LEFT + i * step + 1:.1f}" y="0" width="{step - 2:.1f}" height="28" rx="2">'
             f"<title>{tip}</title></rect>"
         )
     return (
@@ -218,7 +220,7 @@ def response_chart(items, now, points=288):
     avg = [s / n if n else None for s, n in sums]
     known = [v for v in avg if v is not None]
 
-    h, left, top, bottom = 150, 56, 8, 22
+    h, left, top, bottom = 150, LEFT, 8, 22
     ph = h - top - bottom
     pw = WIDTH - left
     top_ms = nice_max(max(known) if known else 1)
