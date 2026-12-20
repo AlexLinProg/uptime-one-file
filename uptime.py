@@ -300,14 +300,13 @@ PAGE = """<!doctype html>
 :root {{
   --page: #f9f9f7; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781; --line: #e1e0d9;
   --axis: #c3c2b7; --series: #2a78d6;
-  --good: #0ca30c; --good-text: #006300; --warn: #fab219; --bad: #d03b3b;
+  --good: #0ca30c; --good-text: #006300; --warn: #fab219; --bad: #d03b3b; --fail-zone: .15;
 }}
 @media (prefers-color-scheme: dark) {{
   :root {{
     --page: #0d0d0d; --ink: #f0efec; --ink2: #c3c2b7; --line: #2c2c2a;
-    --axis: #383835; --series: #3987e5; --good-text: #0ca30c;
+    --axis: #383835; --series: #3987e5; --good-text: #0ca30c; --fail-zone: .3;
   }}
-  .chart .fail {{ fill-opacity: .3; }}
 }}
 body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem;
   background: var(--page); color: var(--ink); }}
@@ -328,7 +327,7 @@ svg {{ display: block; width: 100%; height: auto; }}
 .chart .axis {{ stroke: var(--axis); stroke-width: 1; }}
 .chart .tick {{ fill: var(--muted); font-size: 12px; }}
 .chart .line {{ fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }}
-.chart .fail {{ fill: var(--bad); fill-opacity: .15; }}
+.chart .fail {{ fill: var(--bad); fill-opacity: var(--fail-zone); }}
 .chart .hit {{ fill: transparent; }}
 .chart .hit:hover {{ fill: var(--ink); fill-opacity: .06; }}
 .legend {{ color: var(--ink2); font-size: .85rem; margin: .4rem 0 0; }}
