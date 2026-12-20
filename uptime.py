@@ -302,6 +302,13 @@ PAGE = """<!doctype html>
   --axis: #c3c2b7; --series: #2a78d6;
   --good: #0ca30c; --good-text: #006300; --warn: #fab219; --bad: #d03b3b;
 }}
+@media (prefers-color-scheme: dark) {{
+  :root {{
+    --page: #0d0d0d; --ink: #f0efec; --ink2: #c3c2b7; --line: #2c2c2a;
+    --axis: #383835; --series: #3987e5; --good-text: #0ca30c;
+  }}
+  .chart .fail {{ fill-opacity: .3; }}
+}}
 body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem;
   background: var(--page); color: var(--ink); }}
 table {{ border-collapse: collapse; width: 100%; }}
