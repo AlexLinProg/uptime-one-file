@@ -316,6 +316,8 @@ th, td {{ text-align: left; padding: .5rem; border-bottom: 1px solid var(--line)
 th {{ color: var(--ink2); font-weight: 600; }}
 .up {{ color: var(--good-text); }}
 .down {{ color: var(--bad); font-weight: bold; }}
+.summary {{ font-size: 1.25rem; margin: 0; }}
+.updated {{ color: var(--ink2); }}
 h2 {{ font-size: 1.1rem; margin: 2rem 0 .5rem; }}
 h2 small {{ color: var(--ink2); font-weight: normal; }}
 svg {{ display: block; width: 100%; height: auto; }}
@@ -337,7 +339,8 @@ svg {{ display: block; width: 100%; height: auto; }}
 </head>
 <body>
 <h1>{title}</h1>
-<p>Updated {updated}</p>
+{summary}
+<p class="updated">Updated {updated}</p>
 <table>
 <tr><th>Name</th><th>Target</th><th>Status</th><th>Response</th><th>Uptime 24h</th><th>Last check</th></tr>
 {rows}
@@ -359,6 +362,8 @@ LEGEND = (
 def render_report(checks, history, now, title="Uptime"):
     rows = []
     sections = []
+    down = []
+    no_data = 0
     for check in checks:
         name = check["name"]
         items = history.get(name, [])
@@ -372,17 +377,28 @@ def render_report(checks, history, now, title="Uptime"):
             status = '<span class="up">UP</span>' if ok else '<span class="down">DOWN</span>'
             if error:
                 status += " " + html.escape(error)
-            resp = f"{ms:.0f} ms"
+            # time of a failed check is mostly the timeout, not useful
+            resp = f"{ms:.0f} ms" if ok else ""
             last = fmt_time(ts)
+            if not ok:
+                down.append(name)
         else:
             status, resp, last = "no data", "", ""
+            no_data += 1
         rows.append(
             f"<tr><td>{html.escape(name)}</td><td>{html.escape(target_of(check))}</td>"
             f"<td>{status}</td><td>{resp}</td><td>{fmt_percent(uptime_percent(items))}</td>"
             f"<td>{last}</td></tr>"
         )
+    if down:
+        summary = f'<p class="summary down">{len(down)} of {len(checks)} down: {html.escape(", ".join(down))}</p>'
+    elif no_data:
+        summary = f'<p class="summary">{len(checks) - no_data} up, {no_data} without data yet</p>'
+    else:
+        summary = f'<p class="summary up">All {len(checks)} checks are up</p>'
     return PAGE.format(
         title=html.escape(title),
+        summary=summary,
         updated=fmt_time(now),
         rows="\n".join(rows),
         sections=LEGEND + "\n" + "\n".join(sections),
