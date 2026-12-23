@@ -76,11 +76,22 @@ def check_tcp(host, port, timeout=10):
     return ok, ms, None, error
 
 
-def run_check(check, timeout=10):
-    timeout = check.get("timeout", timeout)
+def check_once(check, timeout):
     if "url" in check:
         return check_http(check["url"], timeout, check.get("expect"), check.get("keyword"))
     return check_tcp(check["host"], check["port"], timeout)
+
+
+def run_check(check, timeout=10, retries=1, retry_delay=2):
+    # one lost packet is not an outage, so try again before saying "down"
+    timeout = check.get("timeout", timeout)
+    result = check_once(check, timeout)
+    for _ in range(retries):
+        if result[0]:
+            break
+        time.sleep(retry_delay)
+        result = check_once(check, timeout)
+    return result
 
 
 def open_db(path):
@@ -405,10 +416,14 @@ def render_report(checks, history, now, title="Uptime"):
     )
 
 
-def run_all(db, checks, now, timeout):
+def run_all(db, cfg, now):
+    checks = cfg.get("check", [])
+    timeout = cfg.get("timeout", 10)
+    retries = cfg.get("retries", 1)
+    delay = cfg.get("retry_delay", 2)
     # one slow site should not hold the others, so run them at the same time
     with ThreadPoolExecutor(max_workers=min(16, len(checks) or 1)) as pool:
-        results = list(pool.map(lambda c: run_check(c, timeout), checks))
+        results = list(pool.map(lambda c: run_check(c, timeout, retries, delay), checks))
     for check, (ok, ms, code, error) in zip(checks, results):
         save_result(db, now, check["name"], ok, ms, code, error)
         print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
@@ -426,7 +441,7 @@ def main():
     now = int(time.time())
     checks = cfg.get("check", [])
     if not args.no_check:
-        run_all(db, checks, now, cfg.get("timeout", 10))
+        run_all(db, cfg, now)
 
     history = load_history(db, now - 24 * 3600)
     page = render_report(checks, history, now, cfg.get("title", "Uptime"))
