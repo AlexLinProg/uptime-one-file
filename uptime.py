@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import html
+import os
 import socket
 import sqlite3
 import sys
@@ -488,9 +489,16 @@ def main():
 
     history = load_history(db, now - 24 * 3600)
     page = render_report(checks, history, now, cfg.get("title", "Uptime"))
-    with open(cfg.get("report", "status.html"), "w", encoding="utf-8") as f:
-        f.write(page)
+    write_page(cfg.get("report", "status.html"), page)
     db.close()
+
+
+def write_page(path, page):
+    # write next to it and rename, so a web server never shows half a page
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(page)
+    os.replace(tmp, path)
 
 
 if __name__ == "__main__":

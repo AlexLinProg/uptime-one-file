@@ -5,3 +5,4 @@ __pycache__/
 *.db-journal
 status.html
 config.toml
+*.tmp
