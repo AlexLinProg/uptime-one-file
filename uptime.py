@@ -34,6 +34,9 @@ def validate_config(cfg):
     checks = cfg.get("check")
     if not isinstance(checks, list) or not checks:
         raise ConfigError("no [[check]] in config")
+    keep = cfg.get("keep_days", 30)
+    if not isinstance(keep, (int, float)) or keep < 1:
+        raise ConfigError("keep_days must be 1 or more")
     seen = set()
     for i, check in enumerate(checks, 1):
         name = check.get("name")
@@ -155,6 +158,11 @@ def save_result(db, ts, name, ok, ms, code, error):
         "INSERT INTO results (ts, name, ok, ms, code, error) VALUES (?, ?, ?, ?, ?, ?)",
         (ts, name, int(ok), ms, code, error),
     )
+
+
+def delete_old(db, before):
+    db.execute("DELETE FROM results WHERE ts < ?", (before,))
+    db.commit()
 
 
 def target_of(check):
@@ -486,6 +494,8 @@ def main():
     checks = cfg.get("check", [])
     if not args.no_check:
         run_all(db, cfg, now)
+        # a check every minute is ~1500 rows a day per check, old ones are not shown anyway
+        delete_old(db, now - cfg.get("keep_days", 30) * DAY)
 
     history = load_history(db, now - 24 * 3600)
     page = render_report(checks, history, now, cfg.get("title", "Uptime"))

@@ -8,6 +8,8 @@ timeout = 10
 # failed check is tried again after a short pause, only then it counts as down
 retries = 1
 retry_delay = 2
+# history older than this is deleted
+keep_days = 30
 
 [[check]]
 name = "example"
