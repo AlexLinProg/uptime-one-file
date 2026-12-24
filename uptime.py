@@ -375,6 +375,7 @@ th, td {{ text-align: left; padding: .5rem; border-bottom: 1px solid var(--line)
 th {{ color: var(--ink2); font-weight: 600; }}
 .up {{ color: var(--good-text); }}
 .down {{ color: var(--bad); font-weight: bold; }}
+.stale {{ color: var(--ink2); font-weight: bold; }}
 .summary {{ font-size: 1.25rem; margin: 0; }}
 .updated {{ color: var(--ink2); }}
 h2 {{ font-size: 1.1rem; margin: 2rem 0 .5rem; }}
@@ -418,10 +419,11 @@ LEGEND = (
 )
 
 
-def render_report(checks, history, now, title="Uptime"):
+def render_report(checks, history, now, title="Uptime", stale_after=600):
     rows = []
     sections = []
     down = []
+    stale = []
     no_data = 0
     for check in checks:
         name = check["name"]
@@ -441,6 +443,11 @@ def render_report(checks, history, now, title="Uptime"):
             last = fmt_time(ts)
             if not ok:
                 down.append(name)
+            if now - ts > stale_after:
+                # cron stopped or the run hangs, the old status can lie
+                status = f'<span class="stale">OLD</span> last result {(now - ts) // 60} min ago'
+                resp = ""
+                stale.append(name)
         else:
             status, resp, last = "no data", "", ""
             no_data += 1
@@ -451,6 +458,8 @@ def render_report(checks, history, now, title="Uptime"):
         )
     if down:
         summary = f'<p class="summary down">{len(down)} of {len(checks)} down: {html.escape(", ".join(down))}</p>'
+    elif stale:
+        summary = f'<p class="summary stale">{len(stale)} not checked for a while: {html.escape(", ".join(stale))}</p>'
     elif no_data:
         summary = f'<p class="summary">{len(checks) - no_data} up, {no_data} without data yet</p>'
     else:
@@ -498,7 +507,7 @@ def main():
         delete_old(db, now - cfg.get("keep_days", 30) * DAY)
 
     history = load_history(db, now - 24 * 3600)
-    page = render_report(checks, history, now, cfg.get("title", "Uptime"))
+    page = render_report(checks, history, now, cfg.get("title", "Uptime"), cfg.get("stale_after", 600))
     write_page(cfg.get("report", "status.html"), page)
     db.close()
 
