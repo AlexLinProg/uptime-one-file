@@ -485,6 +485,7 @@ def run_all(db, cfg, now):
         save_result(db, now, check["name"], ok, ms, code, error)
         print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
     db.commit()
+    return [check["name"] for check, result in zip(checks, results) if not result[0]]
 
 
 def main():
@@ -501,8 +502,9 @@ def main():
     db = open_db(cfg.get("db", "uptime.db"))
     now = int(time.time())
     checks = cfg.get("check", [])
+    down = []
     if not args.no_check:
-        run_all(db, cfg, now)
+        down = run_all(db, cfg, now)
         # a check every minute is ~1500 rows a day per check, old ones are not shown anyway
         delete_old(db, now - cfg.get("keep_days", 30) * DAY)
 
@@ -510,6 +512,9 @@ def main():
     page = render_report(checks, history, now, cfg.get("title", "Uptime"), cfg.get("stale_after", 600))
     write_page(cfg.get("report", "status.html"), page)
     db.close()
+    # not 0 when something is down, so cron or a wrapper script can react
+    if down:
+        sys.exit(1)
 
 
 def write_page(path, page):
