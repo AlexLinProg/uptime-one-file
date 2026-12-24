@@ -3,6 +3,7 @@ import argparse
 import html
 import socket
 import sqlite3
+import sys
 import time
 import tomllib
 import urllib.error
@@ -12,9 +13,47 @@ from concurrent.futures import ThreadPoolExecutor
 USER_AGENT = "uptime-one-file/0.1"
 
 
+class ConfigError(Exception):
+    pass
+
+
 def load_config(path):
-    with open(path, "rb") as f:
-        return tomllib.load(f)
+    try:
+        with open(path, "rb") as f:
+            cfg = tomllib.load(f)
+    except FileNotFoundError:
+        raise ConfigError(f"{path} not found, copy config.example.toml to start")
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{path}: {e}")
+    validate_config(cfg)
+    return cfg
+
+
+def validate_config(cfg):
+    checks = cfg.get("check")
+    if not isinstance(checks, list) or not checks:
+        raise ConfigError("no [[check]] in config")
+    seen = set()
+    for i, check in enumerate(checks, 1):
+        name = check.get("name")
+        if not name:
+            raise ConfigError(f"check #{i} has no name")
+        if name in seen:
+            # history is stored by name, two checks with one name would mix
+            raise ConfigError(f"two checks are called '{name}'")
+        seen.add(name)
+        if "url" in check:
+            if not check["url"].startswith(("http://", "https://")):
+                raise ConfigError(f"'{name}': url must start with http:// or https://")
+        elif "host" in check:
+            port = check.get("port")
+            if not isinstance(port, int) or not 0 < port < 65536:
+                raise ConfigError(f"'{name}': port must be a number 1-65535")
+        else:
+            raise ConfigError(f"'{name}': need url, or host and port")
+        timeout = check.get("timeout", cfg.get("timeout", 10))
+        if not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ConfigError(f"'{name}': timeout must be a positive number")
 
 
 def short_error(e):
@@ -436,7 +475,11 @@ def main():
     parser.add_argument("--no-check", action="store_true", help="only rebuild the page from history")
     args = parser.parse_args()
 
-    cfg = load_config(args.config)
+    try:
+        cfg = load_config(args.config)
+    except ConfigError as e:
+        print(f"config error: {e}", file=sys.stderr)
+        sys.exit(2)
     db = open_db(cfg.get("db", "uptime.db"))
     now = int(time.time())
     checks = cfg.get("check", [])
