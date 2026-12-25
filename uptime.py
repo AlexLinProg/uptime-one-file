@@ -138,7 +138,8 @@ def run_check(check, timeout=10, retries=1, retry_delay=2):
 
 
 def open_db(path):
-    db = sqlite3.connect(path)
+    # if one run is slow the next one from cron can start, wait for the lock instead of failing
+    db = sqlite3.connect(path, timeout=30)
     db.execute("""
         CREATE TABLE IF NOT EXISTS results (
             id INTEGER PRIMARY KEY,
