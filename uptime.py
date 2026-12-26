@@ -474,7 +474,7 @@ def render_report(checks, history, now, title="Uptime", stale_after=600):
     )
 
 
-def run_all(db, cfg, now):
+def run_all(db, cfg, now, quiet=False):
     checks = cfg.get("check", [])
     timeout = cfg.get("timeout", 10)
     retries = cfg.get("retries", 1)
@@ -484,7 +484,8 @@ def run_all(db, cfg, now):
         results = list(pool.map(lambda c: run_check(c, timeout, retries, delay), checks))
     for check, (ok, ms, code, error) in zip(checks, results):
         save_result(db, now, check["name"], ok, ms, code, error)
-        print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
+        if not (quiet and ok):
+            print(check["name"], "UP" if ok else "DOWN", f"{ms:.0f}ms", code or error or "")
     db.commit()
     return [check["name"] for check, result in zip(checks, results) if not result[0]]
 
@@ -493,6 +494,7 @@ def main():
     parser = argparse.ArgumentParser(description="Check sites and ports, write a static status page.")
     parser.add_argument("-c", "--config", default="config.toml")
     parser.add_argument("--no-check", action="store_true", help="only rebuild the page from history")
+    parser.add_argument("-q", "--quiet", action="store_true", help="print only checks that are down")
     args = parser.parse_args()
 
     try:
@@ -505,7 +507,7 @@ def main():
     checks = cfg.get("check", [])
     down = []
     if not args.no_check:
-        down = run_all(db, cfg, now)
+        down = run_all(db, cfg, now, args.quiet)
         # a check every minute is ~1500 rows a day per check, old ones are not shown anyway
         delete_old(db, now - cfg.get("keep_days", 30) * DAY)
 
