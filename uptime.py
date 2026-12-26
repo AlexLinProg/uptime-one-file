@@ -47,9 +47,12 @@ def validate_config(cfg):
             raise ConfigError(f"two checks are called '{name}'")
         seen.add(name)
         if "url" in check:
-            if not check["url"].startswith(("http://", "https://")):
+            url = check["url"]
+            if not isinstance(url, str) or not url.startswith(("http://", "https://")):
                 raise ConfigError(f"'{name}': url must start with http:// or https://")
         elif "host" in check:
+            if not isinstance(check["host"], str):
+                raise ConfigError(f"'{name}': host must be text")
             port = check.get("port")
             if not isinstance(port, int) or not 0 < port < 65536:
                 raise ConfigError(f"'{name}': port must be a number 1-65535")

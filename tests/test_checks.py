@@ -157,6 +157,10 @@ class ConfigTest(unittest.TestCase):
 
     def test_bad_url(self):
         self.assertBad('[[check]]\nname = "a"\nurl = "example.com"', "http://")
+        self.assertBad('[[check]]\nname = "a"\nurl = 5', "http://")
+
+    def test_bad_host(self):
+        self.assertBad('[[check]]\nname = "a"\nhost = 10\nport = 22', "host")
 
     def test_nothing_to_check(self):
         self.assertBad('[[check]]\nname = "a"', "need url")
